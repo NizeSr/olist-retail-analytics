@@ -1,0 +1,439 @@
+-- =========================================================
+-- STAGING DATA TRANSFORMATION
+-- Transform and standardize source data from RAW.
+-- =========================================================
+
+USE DATABASE RETAIL_ANALYTICS_DB;
+USE SCHEMA RETAIL_ANALYTICS_DB.STAGING;
+
+-- =========================================================
+-- Step 1: Transform Orders
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_ORDERS
+-- Grain: One row per order.
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_ORDERS AS
+
+SELECT
+    TRIM(ORDER_ID) AS ORDER_ID,
+    TRIM(CUSTOMER_ID) AS CUSTOMER_ID,
+    LOWER(TRIM(ORDER_STATUS)) AS ORDER_STATUS,
+
+    TRY_TO_TIMESTAMP_NTZ(
+        ORDER_PURCHASE_TIMESTAMP,
+        'MM/DD/YYYY HH24:MI'
+    ) AS ORDER_PURCHASE_TIMESTAMP,
+
+    TRY_TO_TIMESTAMP_NTZ(
+        ORDER_APPROVED_AT,
+        'MM/DD/YYYY HH24:MI'
+    ) AS ORDER_APPROVED_AT,
+
+    TRY_TO_TIMESTAMP_NTZ(
+        ORDER_DELIVERED_CARRIER_DATE,
+        'MM/DD/YYYY HH24:MI'
+    ) AS ORDER_DELIVERED_CARRIER_DATE,
+
+    TRY_TO_TIMESTAMP_NTZ(
+        ORDER_DELIVERED_CUSTOMER_DATE,
+        'MM/DD/YYYY HH24:MI'
+    ) AS ORDER_DELIVERED_CUSTOMER_DATE,
+
+    TRY_TO_TIMESTAMP_NTZ(
+        ORDER_ESTIMATED_DELIVERY_DATE,
+        'MM/DD/YYYY HH24:MI'
+    ) AS ORDER_ESTIMATED_DELIVERY_DATE
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS;
+
+-- =========================================================
+-- Step 2: Transform Customers
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_CUSTOMERS
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_CUSTOMERS
+-- Grain: One row per customer record.
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_CUSTOMERS AS
+
+SELECT
+    TRIM(CUSTOMER_ID) AS CUSTOMER_ID,
+    TRIM(CUSTOMER_UNIQUE_ID) AS CUSTOMER_UNIQUE_ID,
+    TRIM(CUSTOMER_ZIP_CODE_PREFIX) AS CUSTOMER_ZIP_CODE_PREFIX,
+    TRIM(CUSTOMER_CITY) AS CUSTOMER_CITY,
+    UPPER(TRIM(CUSTOMER_STATE)) AS CUSTOMER_STATE
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_CUSTOMERS;
+
+-- =========================================================
+-- Step 3: Transform Order Items
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_ORDER_ITEMS
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_ORDER_ITEMS
+-- Grain: One row per order item.
+-- Business Key: ORDER_ID + ORDER_ITEM_ID
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_ORDER_ITEMS AS
+
+SELECT
+    TRIM(ORDER_ID) AS ORDER_ID,
+    TRY_TO_NUMBER(TRIM(ORDER_ITEM_ID)) AS ORDER_ITEM_ID,
+    TRIM(PRODUCT_ID) AS PRODUCT_ID,
+    TRIM(SELLER_ID) AS SELLER_ID,
+
+    TRY_TO_TIMESTAMP_NTZ(
+        SHIPPING_LIMIT_DATE,
+        'MM/DD/YYYY HH24:MI'
+    ) AS SHIPPING_LIMIT_DATE,
+
+    TRY_TO_DECIMAL(TRIM(PRICE), 18, 2) AS PRICE,
+    TRY_TO_DECIMAL(TRIM(FREIGHT_VALUE), 18, 2) AS FREIGHT_VALUE
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDER_ITEMS;
+
+-- =========================================================
+-- Step 4: Transform Order Payments
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_ORDER_PAYMENTS
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_ORDER_PAYMENTS
+-- Grain: One row per payment record.
+-- Business Key: ORDER_ID + PAYMENT_SEQUENTIAL
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_ORDER_PAYMENTS AS
+
+SELECT
+    TRIM(ORDER_ID) AS ORDER_ID,
+    TRY_TO_NUMBER(TRIM(PAYMENT_SEQUENTIAL)) AS PAYMENT_SEQUENTIAL,
+    LOWER(TRIM(PAYMENT_TYPE)) AS PAYMENT_TYPE,
+    TRY_TO_NUMBER(TRIM(PAYMENT_INSTALLMENTS)) AS PAYMENT_INSTALLMENTS,
+    TRY_TO_DECIMAL(TRIM(PAYMENT_VALUE), 18, 2) AS PAYMENT_VALUE
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDER_PAYMENTS;
+
+-- =========================================================
+-- Step 5: Transform Products
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_PRODUCTS
+--         RETAIL_ANALYTICS_DB.RAW.RAW_CATEGORY_TRANSLATION
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_PRODUCTS
+-- Grain: One row per product.
+-- Business Key: PRODUCT_ID
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_PRODUCTS AS
+
+SELECT
+    TRIM(P.PRODUCT_ID) AS PRODUCT_ID,
+    TRIM(T.PRODUCT_CATEGORY_NAME_ENGLISH) AS PRODUCT_CATEGORY_NAME
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_PRODUCTS P
+
+LEFT JOIN RETAIL_ANALYTICS_DB.RAW.RAW_CATEGORY_TRANSLATION T
+    ON TRIM(P.PRODUCT_CATEGORY_NAME) = TRIM(T.PRODUCT_CATEGORY_NAME);
+
+-- =========================================================
+-- Step 6: Transform Sellers
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_SELLERS
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_SELLERS
+-- Grain: One row per seller.
+-- Business Key: SELLER_ID
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_SELLERS AS
+
+SELECT
+    TRIM(SELLER_ID) AS SELLER_ID,
+    TRIM(SELLER_ZIP_CODE_PREFIX) AS SELLER_ZIP_CODE_PREFIX,
+    TRIM(SELLER_CITY) AS SELLER_CITY,
+    UPPER(TRIM(SELLER_STATE)) AS SELLER_STATE
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_SELLERS;
+
+-- =========================================================
+-- Step 7: Transform Category Translation
+-- Source: RETAIL_ANALYTICS_DB.RAW.RAW_CATEGORY_TRANSLATION
+-- Target: RETAIL_ANALYTICS_DB.STAGING.STG_CATEGORY_TRANSLATION
+-- Grain: One row per product category.
+-- Business Key: PRODUCT_CATEGORY_NAME
+-- =========================================================
+
+CREATE OR REPLACE TABLE STG_CATEGORY_TRANSLATION AS
+
+SELECT
+    TRIM(PRODUCT_CATEGORY_NAME) AS PRODUCT_CATEGORY_NAME,
+    TRIM(PRODUCT_CATEGORY_NAME_ENGLISH) AS PRODUCT_CATEGORY_NAME_ENGLISH
+
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_CATEGORY_TRANSLATION;
+
+-- Verify that all 7 tables were transformed
+SHOW TABLES IN SCHEMA RETAIL_ANALYTICS_DB.STAGING;
+
+-- =========================================================
+-- STAGING DATA VALIDATION
+-- Step 1: Validate transformed data types and NULL values.
+-- =========================================================
+
+USE DATABASE RETAIL_ANALYTICS_DB;
+USE SCHEMA RETAIL_ANALYTICS_DB.STAGING;
+
+
+-- ---------------------------------------------------------
+-- Step 1.1: Validate Order Timestamps
+-- ---------------------------------------------------------
+
+SELECT
+    COUNT(*) AS TOTAL_ROWS,
+
+    COUNT_IF(ORDER_PURCHASE_TIMESTAMP IS NULL) AS PURCHASE_NULL,
+    COUNT_IF(ORDER_APPROVED_AT IS NULL) AS APPROVED_NULL,
+    COUNT_IF(ORDER_DELIVERED_CARRIER_DATE IS NULL) AS CARRIER_NULL,
+    COUNT_IF(ORDER_DELIVERED_CUSTOMER_DATE IS NULL) AS DELIVERED_NULL,
+    COUNT_IF(ORDER_ESTIMATED_DELIVERY_DATE IS NULL) AS ESTIMATED_NULL
+
+FROM STG_ORDERS;
+
+-- ---------------------------------------------------------
+-- Step 1.1.1: Validate Timestamp Conversion
+-- Identify non-NULL source timestamps that failed conversion.
+-- ---------------------------------------------------------
+
+SELECT
+    'ORDER_PURCHASE_TIMESTAMP' AS COLUMN_NAME,
+    COUNT_IF(
+        R.ORDER_PURCHASE_TIMESTAMP IS NOT NULL
+        AND S.ORDER_PURCHASE_TIMESTAMP IS NULL
+    ) AS CONVERSION_FAILED
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS R
+JOIN STG_ORDERS S
+    ON R.ORDER_ID = S.ORDER_ID
+
+UNION ALL
+
+SELECT
+    'ORDER_APPROVED_AT',
+    COUNT_IF(
+        R.ORDER_APPROVED_AT IS NOT NULL
+        AND S.ORDER_APPROVED_AT IS NULL
+    )
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS R
+JOIN STG_ORDERS S
+    ON R.ORDER_ID = S.ORDER_ID
+
+UNION ALL
+
+SELECT
+    'ORDER_DELIVERED_CARRIER_DATE',
+    COUNT_IF(
+        R.ORDER_DELIVERED_CARRIER_DATE IS NOT NULL
+        AND S.ORDER_DELIVERED_CARRIER_DATE IS NULL
+    )
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS R
+JOIN STG_ORDERS S
+    ON R.ORDER_ID = S.ORDER_ID
+
+UNION ALL
+
+SELECT
+    'ORDER_DELIVERED_CUSTOMER_DATE',
+    COUNT_IF(
+        R.ORDER_DELIVERED_CUSTOMER_DATE IS NOT NULL
+        AND S.ORDER_DELIVERED_CUSTOMER_DATE IS NULL
+    )
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS R
+JOIN STG_ORDERS S
+    ON R.ORDER_ID = S.ORDER_ID
+
+UNION ALL
+
+SELECT
+    'ORDER_ESTIMATED_DELIVERY_DATE',
+    COUNT_IF(
+        R.ORDER_ESTIMATED_DELIVERY_DATE IS NOT NULL
+        AND S.ORDER_ESTIMATED_DELIVERY_DATE IS NULL
+    )
+FROM RETAIL_ANALYTICS_DB.RAW.RAW_ORDERS R
+JOIN STG_ORDERS S
+    ON R.ORDER_ID = S.ORDER_ID;
+
+
+-- ---------------------------------------------------------
+-- Step 1.2: Validate Order Item Numeric Values
+-- ---------------------------------------------------------
+
+SELECT
+    COUNT(*) AS TOTAL_ROWS,
+
+    COUNT_IF(ORDER_ITEM_ID IS NULL) AS ITEM_ID_NULL,
+    COUNT_IF(PRICE IS NULL) AS PRICE_NULL,
+    COUNT_IF(FREIGHT_VALUE IS NULL) AS FREIGHT_NULL
+
+FROM STG_ORDER_ITEMS;
+
+
+-- ---------------------------------------------------------
+-- Step 1.3: Validate Payment Numeric Values
+-- ---------------------------------------------------------
+
+SELECT
+    COUNT(*) AS TOTAL_ROWS,
+
+    COUNT_IF(PAYMENT_SEQUENTIAL IS NULL) AS SEQUENTIAL_NULL,
+    COUNT_IF(PAYMENT_INSTALLMENTS IS NULL) AS INSTALLMENTS_NULL,
+    COUNT_IF(PAYMENT_VALUE IS NULL) AS PAYMENT_VALUE_NULL
+
+FROM STG_ORDER_PAYMENTS;
+
+-- =========================================================
+-- Step 2: Duplicate Business Key Validation
+-- Check duplicate business keys after transformation.
+-- =========================================================
+
+SELECT
+    'STG_ORDERS' AS TABLE_NAME,
+    'ORDER_ID' AS BUSINESS_KEY,
+    COUNT(*) AS DUPLICATE_COUNT
+FROM (
+    SELECT ORDER_ID
+    FROM STG_ORDERS
+    GROUP BY ORDER_ID
+    HAVING COUNT(*) > 1
+)
+
+UNION ALL
+
+SELECT
+    'STG_CUSTOMERS',
+    'CUSTOMER_ID',
+    COUNT(*)
+FROM (
+    SELECT CUSTOMER_ID
+    FROM STG_CUSTOMERS
+    GROUP BY CUSTOMER_ID
+    HAVING COUNT(*) > 1
+)
+
+UNION ALL
+
+SELECT
+    'STG_ORDER_ITEMS',
+    'ORDER_ID + ORDER_ITEM_ID',
+    COUNT(*)
+FROM (
+    SELECT ORDER_ID, ORDER_ITEM_ID
+    FROM STG_ORDER_ITEMS
+    GROUP BY ORDER_ID, ORDER_ITEM_ID
+    HAVING COUNT(*) > 1
+)
+
+UNION ALL
+
+SELECT
+    'STG_ORDER_PAYMENTS',
+    'ORDER_ID + PAYMENT_SEQUENTIAL',
+    COUNT(*)
+FROM (
+    SELECT ORDER_ID, PAYMENT_SEQUENTIAL
+    FROM STG_ORDER_PAYMENTS
+    GROUP BY ORDER_ID, PAYMENT_SEQUENTIAL
+    HAVING COUNT(*) > 1
+)
+
+UNION ALL
+
+SELECT
+    'STG_PRODUCTS',
+    'PRODUCT_ID',
+    COUNT(*)
+FROM (
+    SELECT PRODUCT_ID
+    FROM STG_PRODUCTS
+    GROUP BY PRODUCT_ID
+    HAVING COUNT(*) > 1
+)
+
+UNION ALL
+
+SELECT
+    'STG_SELLERS',
+    'SELLER_ID',
+    COUNT(*)
+FROM (
+    SELECT SELLER_ID
+    FROM STG_SELLERS
+    GROUP BY SELLER_ID
+    HAVING COUNT(*) > 1
+)
+
+UNION ALL
+
+SELECT
+    'STG_CATEGORY_TRANSLATION',
+    'PRODUCT_CATEGORY_NAME',
+    COUNT(*)
+FROM (
+    SELECT PRODUCT_CATEGORY_NAME
+    FROM STG_CATEGORY_TRANSLATION
+    GROUP BY PRODUCT_CATEGORY_NAME
+    HAVING COUNT(*) > 1
+)
+
+ORDER BY TABLE_NAME;
+
+-- =========================================================
+-- Step 3: Referential Integrity Validation
+-- Identify orphan records in STAGING tables.
+-- =========================================================
+
+-- 1. Orders -> Customers
+SELECT
+    'ORDERS -> CUSTOMERS' AS RELATIONSHIP,
+    COUNT(*) AS ORPHAN_COUNT
+FROM STG_ORDERS O
+LEFT JOIN STG_CUSTOMERS C
+    ON O.CUSTOMER_ID = C.CUSTOMER_ID
+WHERE C.CUSTOMER_ID IS NULL
+
+UNION ALL
+
+-- 2. Order Items -> Orders
+SELECT
+    'ORDER_ITEMS -> ORDERS',
+    COUNT(*)
+FROM STG_ORDER_ITEMS I
+LEFT JOIN STG_ORDERS O
+    ON I.ORDER_ID = O.ORDER_ID
+WHERE O.ORDER_ID IS NULL
+
+UNION ALL
+
+-- 3. Order Items -> Products
+SELECT
+    'ORDER_ITEMS -> PRODUCTS',
+    COUNT(*)
+FROM STG_ORDER_ITEMS I
+LEFT JOIN STG_PRODUCTS P
+    ON I.PRODUCT_ID = P.PRODUCT_ID
+WHERE P.PRODUCT_ID IS NULL
+
+UNION ALL
+
+-- 4. Order Items -> Sellers
+SELECT
+    'ORDER_ITEMS -> SELLERS',
+    COUNT(*)
+FROM STG_ORDER_ITEMS I
+LEFT JOIN STG_SELLERS S
+    ON I.SELLER_ID = S.SELLER_ID
+WHERE S.SELLER_ID IS NULL
+
+UNION ALL
+
+-- 5. Order Payments -> Orders
+SELECT
+    'ORDER_PAYMENTS -> ORDERS',
+    COUNT(*)
+FROM STG_ORDER_PAYMENTS P
+LEFT JOIN STG_ORDERS O
+    ON P.ORDER_ID = O.ORDER_ID
+WHERE O.ORDER_ID IS NULL
+
+ORDER BY RELATIONSHIP;
