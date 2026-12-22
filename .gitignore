@@ -50,3 +50,5 @@ rayfin.config.json
 .env
 .env.*
 !.env.example
+
+.agents/skills/functions-capability/kit/functions/local.settings.json
