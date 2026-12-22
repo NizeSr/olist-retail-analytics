@@ -36,5 +36,9 @@
     "@microsoft/rayfin-cli": "^2.1.0",
     "@microsoft/rayfin-guide": "^2.1.0",
     "typescript": "~6.0.2"
+  },
+  "dependencies": {
+    "@microsoft/rayfin-connector-fabric-semanticmodel": "^2.1.0",
+    "@microsoft/rayfin-connectors": "^2.1.0"
   }
 }

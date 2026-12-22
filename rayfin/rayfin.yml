@@ -11,6 +11,10 @@ services:
       enabled: false
     allowedRedirectUris:
       - http://localhost:5173
+      - http://localhost:5174
+      - http://127.0.0.1:5174
+      - http://127.0.0.1:5173
+      - https://new-grass-4eb1186064-southeastasia.webapp.fabricapps.net
   data:
     enabled: false
     path: packages/data
@@ -24,3 +28,18 @@ services:
     assetAccess: protected
     embedded:
       only: false
+  storage:
+    enabled: false
+  functions:
+    enabled: false
+connectors:
+  - name: powerbiassignment
+    type: fabric-semanticmodel
+    config:
+      workspaceId: a311204c-eba2-4181-ab3b-a98e371ed9c6
+      itemId: 6148f65d-5ede-4283-866b-613be33560cf
+    auth:
+      type: delegated
+    version: "1"
+    operations:
+      - name: executeQuery
