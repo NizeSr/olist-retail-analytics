@@ -102,11 +102,12 @@ The Power BI report is included at:
 
 [`powerbi/PowerBIAssignment.pbix`](powerbi/PowerBIAssignment.pbix)
 
-The report includes:
+The Power BI report contains two pages:
 
 1. **Snowflake Overview** — platform overview, architecture, business problems addressed, benefits, and key capabilities.
 2. **Performance & Aggregation Analysis** — aggregation model setup, monthly sales comparison, and Performance Analyzer evidence.
-3. **Retail Analytics Dashboard** — business KPIs, monthly sales trend, order status distribution, and Year/Month filters.
+
+The interactive **Retail Analytics Dashboard** is a separate Microsoft Fabric App, documented in the [Fabric Application](#fabric-application) section below.
 
 ### Aggregation and Composite Model
 
