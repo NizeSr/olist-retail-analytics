@@ -1,209 +1,235 @@
-# Universal App Template
+# Olist Retail Analytics
 
-> **⚠️ This repository is under active development.** Features and instructions may change.
+An end-to-end retail data engineering and business intelligence project built with **Snowflake**, **Power BI**, and a **Microsoft Fabric App**. The project transforms the Olist Brazilian E-Commerce dataset into an analytics-ready dimensional model, optimizes report performance with an aggregation table, and presents business insights through an interactive dashboard.
 
-This is the workspace template the Rayfin Copilot plugin uses to build Fabric Apps.
-The base is small on purpose: dynamic authentication, theming, an error boundary, and a welcome page that works inside or outside the Fabric portal after sign-in.
-Capabilities such as Power BI analytics and trusted server-side functions are added on demand with `npm run pack:add -- <pack>`.
+## Project Overview
 
-## Workspace layout
+The solution demonstrates a retail analytics workflow from raw data ingestion to business-facing reporting:
 
-The application is an npm workspace with one control root and three base packages:
+1. Load source data into Snowflake's `RAW` layer.
+2. Clean and transform the data into the `STAGING` layer.
+3. Build dimensional and fact tables in the `MART` layer.
+4. Connect Power BI to the Snowflake data warehouse and build a semantic model.
+5. Use an Import aggregation table with a DirectQuery detail table to improve report query performance.
+6. Build and deploy an interactive Fabric application using React, Vite, and Rayfin, connected to the Power BI semantic model.
+
+## Architecture
+
+```text
+Olist Brazilian E-Commerce Dataset
+              |
+              v
+      Snowflake Data Warehouse
+              |
+       +------+------+
+       |      |      |
+       v      v      v
+      RAW -> STAGING -> MART
+                       |
+             +---------+---------+
+             |                   |
+             v                   v
+       Power BI Semantic Model   Fabric App
+             |                   ^
+             |                   |
+       Import Aggregation        |
+       + DirectQuery Detail      |
+             |                   |
+             +---- Rayfin -------+
+```
+
+### Technology Stack
+
+| Area | Technology |
+|---|---|
+| Data source | Olist Brazilian E-Commerce dataset |
+| Cloud data warehouse | Snowflake |
+| Data transformation | Snowflake SQL |
+| Data modeling | Dimensional modeling / Star Schema |
+| BI and semantic model | Microsoft Power BI |
+| Application | React, TypeScript, Vite |
+| Fabric integration | Microsoft Fabric, Rayfin connector |
+| Source control | Git and GitHub |
+
+## Data Warehouse
+
+The Snowflake database used for this project is `RETAIL_ANALYTICS_DB`, organized into three schemas:
+
+- **RAW** — source data loaded with minimal transformation.
+- **STAGING** — cleaned and standardized data prepared for modeling.
+- **MART** — analytics-ready fact and dimension tables.
+
+### SQL Scripts
+
+Run the scripts in the following sequence, after configuring the Snowflake database and source file locations for your environment.
+
+| Script | Layer | Purpose |
+|---|---|---|
+| `01_RAW_Setup_and_File_Format.sql` | RAW | Set up the RAW layer and file formats |
+| `02_RAW_Table_Creation.sql` | RAW | Create raw source tables |
+| `03_RAW_Data_Load.sql` | RAW | Load source data into RAW |
+| `04_RAW_Data_Quality_Assessment.sql` | RAW | Assess source data quality |
+| `05_STAGING_Transformation.sql` | STAGING | Clean and transform source data |
+| `06_MART_Dimension_Tables.sql` | MART | Create dimension tables |
+| `07_MART_Fact_Tables.sql` | MART | Create fact tables |
+| `08_MART_Aggregation_Tables.sql` | MART | Create the pre-aggregated `AGG_SALES` table |
+
+### Dimensional Model
+
+The MART layer contains the following analytical tables:
+
+**Fact tables**
+
+| Table | Grain / purpose |
+|---|---|
+| `FACT_SALES` | One row per order item; supports product-level sales analysis |
+| `FACT_ORDERS` | One row per order; supports order-level metrics and status analysis |
+| `FACT_PAYMENTS` | One row per payment record; supports payment analysis |
+| `AGG_SALES` | Pre-aggregated sales by purchase date, product, and seller |
+
+**Dimension tables**
+
+- `DIM_CUSTOMER`
+- `DIM_PRODUCT`
+- `DIM_SELLER`
+- `DIM_DATE`
+
+`FACT_SALES` is modeled at order-item grain. `FACT_ORDERS` and `FACT_PAYMENTS` retain their own grains so that order-level and payment-level measures are not mixed with item-level measures.
+
+## Power BI
+
+The Power BI report is included at:
+
+[`powerbi/PowerBIAssignment.pbix`](powerbi/PowerBIAssignment.pbix)
+
+The report includes:
+
+1. **Snowflake Overview** — platform overview, architecture, business problems addressed, benefits, and key capabilities.
+2. **Performance & Aggregation Analysis** — aggregation model setup, monthly sales comparison, and Performance Analyzer evidence.
+3. **Retail Analytics Dashboard** — business KPIs, monthly sales trend, order status distribution, and Year/Month filters.
+
+### Aggregation and Composite Model
+
+The performance test compares:
+
+- **Aggregation (Import):** `AGG_SALES`, containing pre-aggregated sales data.
+- **Detail (DirectQuery):** `FACT_SALES`, retaining transaction-level detail.
+
+The model uses a composite approach so eligible summary queries can be served from the Import aggregation while detailed queries can still reach the Snowflake detail table through DirectQuery.
+
+In the recorded Performance Analyzer test, the visual duration was approximately **40 ms for the aggregation query** and **151 ms for the DirectQuery comparison** (about **73.5% lower observed duration** in that test). This is a single test observation, not a guaranteed performance improvement for every query or environment.
+
+## Fabric Application
+
+The interactive Retail Analytics application is built with React, TypeScript, and Vite. It connects to the Power BI semantic model through Rayfin and is deployed as a Microsoft Fabric App.
+
+**Deployed application:** [Open Retail Analytics App](https://new-grass-4eb1186064-southeastasia.webapp.fabricapps.net)
+
+### Dashboard Features
+
+- Year filter: All Years, 2016, 2017, and 2018.
+- Month filter: All Months or an individual month.
+- **Total Sales** — sum of product sales (`PRODUCT_PRICE`), excluding shipping fees.
+- **Total Orders** — distinct order count.
+- **Average Order Value (AOV)** — Total Sales divided by Total Orders.
+- **Delivery Rate** — Delivered Orders divided by Total Orders; only the `Delivered` status is counted as delivered.
+- Monthly Sales Trend.
+- Order Status Distribution.
+
+The dashboard's default all-period values include approximately:
+
+| Metric | Value |
+|---|---:|
+| Total Sales | R$ 13,591,644 |
+| Total Orders | 99,441 |
+| Average Order Value | R$ 137 |
+| Delivery Rate | 97.02% |
+
+Values are rounded for display. Filters change the reporting period and corresponding metrics.
+
+## Repository Structure
 
 ```text
 .
-├── package.json                 # Root commands, workspace members, and applied packs
-├── rayfin/
-│   └── rayfin.yml               # Rayfin services and package paths
 ├── packages/
-│   ├── frontend/                # React, Vite, UI, and static output
-│   ├── data/                    # Entity registration and data schema exports
-│   └── shared/                  # Isomorphic contracts shared across runtimes
-└── scripts/                     # Capability-pack tooling and template checks
+│   ├── data/
+│   ├── frontend/
+│   │   └── src/
+│   └── shared/
+├── powerbi/
+│   └── PowerBIAssignment.pbix
+├── rayfin/
+│   ├── connectors/
+│   │   └── powerbiassignment/
+│   │       └── schema.ts
+│   └── rayfin.yml
+├── snowflake/
+│   ├── raw/
+│   │   ├── 01_RAW_Setup_and_File_Format.sql
+│   │   ├── 02_RAW_Table_Creation.sql
+│   │   ├── 03_RAW_Data_Load.sql
+│   │   └── 04_RAW_Data_Quality_Assessment.sql
+│   ├── staging/
+│   │   └── 05_STAGING_Transformation.sql
+│   └── mart/
+│       ├── 06_MART_Dimension_Tables.sql
+│       ├── 07_MART_Fact_Tables.sql
+│       └── 08_MART_Aggregation_Tables.sql
+├── .gitignore
+├── package.json
+└── README.md
 ```
 
-The packages have stable internal names: `@rayfin-app/frontend`, `@rayfin-app/data`, and `@rayfin-app/shared`.
-Scaffolding personalizes only the root package name; it does not rename member packages, local dependency keys, or import specifiers.
-The root coordinates the workspace but is not another application package.
+## Run the Fabric App Locally
 
-The base does not include `packages/functions`.
-That package is created only when the functions capability is applied.
+### Prerequisites
 
-## Root and package commands
+- Node.js version supported by the Rayfin project configuration.
+- npm.
+- Access to the Microsoft Fabric workspace and the Power BI semantic model used by the app.
+- Rayfin authentication and connector configuration for your own environment.
 
-Run the normal workflow from the workspace root:
+### Setup
 
-| Command                      | What it does                                                          |
-| ---------------------------- | --------------------------------------------------------------------- |
-| `npm run dev`                | Starts Rayfin local services and the frontend development server.     |
-| `npm run dev:frontend`       | Starts only the frontend development server.                          |
-| `npm run build`              | Builds shared contracts, data definitions, and the frontend in order. |
-| `npm run build:fabric`       | Builds the workspace with the frontend's Fabric packaging behavior.   |
-| `npm run typecheck`          | Type-checks the referenced workspace projects.                        |
-| `npm run lint`               | Lints the frontend package.                                           |
-| `npm test`                   | Runs the frontend test suite.                                         |
-| `npm run preview`            | Previews the built frontend.                                          |
-| `npm run pack:add -- <pack>` | Applies a capability pack and installs its dependencies.              |
-| `npm run rayfin:up`          | Provisions or updates the app's Fabric resources.                     |
-| `npm run test:template`      | Runs template and capability-pack contract tests.                     |
+From the repository root:
 
-Root commands are the supported day-to-day interface and are also used by plugin validation.
-For focused work, npm workspace commands remain available:
-
-```sh
-npm run -w @rayfin-app/frontend test
-npm run -w @rayfin-app/data build
-npm run -w @rayfin-app/shared build
+```bash
+npm install
 ```
 
-Rayfin service commands run from each configured service path, so service build commands are package-local:
+Sign in with Rayfin if required:
 
-- Data uses `packages/data` and runs `npm run build` there.
-- Static hosting uses `packages/frontend`, runs `npm run build:fabric` there, and packages `packages/frontend/dist`.
-- Functions remains disabled until its pack configures `packages/functions`.
-
-## The starting view
-
-`packages/frontend/src/App.tsx` starts on a short introduction to what a Fabric App can do.
-The introduction and live source activity ship in every scaffold.
-The optional Finley mascot is off by default.
-Default scaffolds contain no companion code, styles, or tests.
-Replace `<EmptyStatePreview />` in `App.tsx` with your own view when you start building.
-The welcome page is app content and requires an authenticated session.
-The app follows the operating-system theme by default, while explicit host appearance and user theme choices take precedence.
-
-Hosted assets are protected by default and standalone sign-in is enabled in `rayfin/rayfin.yml`.
-The dynamic auth service lets the SDK establish the current embedded identity before restoring a standalone session or falling back to Rayfin CLI sign-in during local development.
-When automatic authentication is unavailable, the gate offers Microsoft sign-in from a user gesture instead of rejecting an outside-portal browser.
-Configuration or authentication failures never expose the welcome or other app content.
-Features use `await getRayfinClient()` for authorized service operations; keep the root authentication boundary intact.
-
-During `npm run dev:frontend`, the first source change moves the page from the introduction to a live building view.
-It reflects the source you add and edit across the workspace: screens and styling in `packages/frontend`, shared logic in `packages/shared`, owned records in `packages/data`, and connections in `rayfin/`.
-Authored frontend service modules contribute to **Calculations**; the stock authentication service stays excluded.
-It reports observed edits only, never build progress or a claim that the app is finished.
-A missed poll keeps the last observed state rather than returning to the introduction.
-A production build ships no dev endpoint, so the page stays on the introduction.
-The development-only feed is provided by `@microsoft/rayfin-local-dev` and never reaches the production bundle.
-
-### Replacing the welcome
-
-Replace the `EmptyStatePreview` import and render in `packages/frontend/src/App.tsx` with your app.
-If removing the welcome files, first remove `sourceActivity: true` from the `rayfinLocalDev` options in `packages/frontend/vite.config.ts`.
-Update `App.spec.tsx` and `Root.spec.tsx` for the new view, removing their `Welcome.activity` mocks and welcome-specific assertions while preserving auth-gate coverage.
-Then remove `EmptyStatePreview.tsx`, `Welcome*`, and `FabricAppMark.tsx`.
-If the optional companion was included, remove `Finley.tsx`, `Finley.css`, and `Finley.spec.tsx` too.
-Run typecheck, build, and tests after cleanup so no dangling imports remain.
-
-## Capability packs
-
-Apply a capability before customizing the app:
-
-```sh
-npm run pack:add -- analytics
-npm run pack:add -- functions
-npm run pack:add -- storage
+```bash
+npx rayfin login
 ```
 
-Storage is still rolling out and is not enabled in every Fabric environment yet.
-Confirm that the target environment supports storage before building file uploads or attachments.
+Start the local development environment:
 
-Packs install dependencies with one root npm workspace install.
-They do not create nested lockfiles or a separate nested installation.
-
-The functions pack creates `packages/functions` as `@rayfin-app/functions`, enables the service at that path, and wires its generated schema into the frontend client.
-It composes the functions build into the root build, Fabric build, and type-check commands.
-Reapplying the pack preserves authored files.
-
-The storage pack enables storage and the data service it requires, adds a `packages/storage` workspace with an owner-scoped starter folder, and composes typed storage onto the frontend client.
-Keep `packages/frontend/src/lib/storage-schema.ts` aligned with the folders registered in `packages/storage/rayfin/storage/schema.ts`.
-
-If an install fails, the runner rolls back pack-owned file changes and reports any concurrent edits it cannot safely restore.
-It preserves the install error and leaves the pack retryable.
-Installed dependencies and installer-written lockfiles are not rolled back.
-Follow the [failure recovery guidance](scripts/pack-manifest.md#failure-recovery) before continuing.
-
-Template tests validate the pack structure and wiring.
-With app dependencies installed, they also check the starter and analytics seed against the generated frontend lint rules.
-They do not validate deployed secrets, app-identity permissions, downstream endpoints, or the maximum duration supported by the hosted functions path.
-
-## Distribution and repository validation
-
-The CLI and VS Code display this workspace as **✨ Use default template**, using the existing `blankapp` template ID.
-Its canonical `universal-app` name remains hidden to avoid a duplicate listing, but it stays selectable explicitly for plugin automation.
-
-Inside the Rayfin repository, the parent `samples/universal-app/` directory is a contributor-only Rush validation harness.
-The harness generates an ephemeral `target/`, replaces published Rayfin ranges only in that target with repository-local package links, installs it, and runs the root validation commands.
-The outer harness, local links, generated target, and target install output are not part of a generated app.
-The committed inner template keeps published Rayfin ranges and uses `*` for local workspace members, so it remains distributable without repository-relative dependencies.
-
-## Prerequisites
-
-Install a [supported Node.js release](https://nodejs.org/en/download): Node.js 20, 22, or 24.
-Docker Desktop or Docker Engine is required only when using the Docker development provider.
-Rayfin handles Fabric sign-in when needed.
-Protected sites sign in automatically when hosted, while public sites show a Microsoft sign-in screen.
-Local development auto-signs in for both site types (`autoLogin: true` is set in `vite.config.ts`) using the Rayfin CLI session.
-Run `npx rayfin login` before starting the app if you need to sign in or switch accounts.
-GitHub Copilot CLI is not required to scaffold or run this app.
-
-## Instructions for building a new web app
-
-1. **Open the generated app**: Open a terminal in the project created by the Rayfin CLI, VS Code, or the Rayfin Copilot plugin.
-2. **Install dependencies if needed**: Run `npm install` from the workspace root.
-3. **Build the app**: Use your preferred editor or coding agent.
-   If you use GitHub Copilot CLI, run `copilot`, then describe what you want to build.
-   If the app should read an existing Power BI semantic model, include its name or dataset ID.
-   If it should own its own records, or you want a mock-up, say so instead.
-4. **Deploy it**: Ask Copilot to deploy, or run `npm run rayfin:up`, then open the Fabric URL it returns.
-   Both the direct static-hosting URL and the Fabric portal URL support authenticated use.
-   App content remains protected until sign-in succeeds.
-
-## Seeing your changes
-
-The recommended loop runs both Rayfin services and the frontend:
-
-```sh
+```bash
 npm run dev
 ```
 
-To run only Vite while working on frontend code:
+Build the frontend for production:
 
-```sh
-npm run dev:frontend
+```bash
+npm run build
 ```
 
-To update the deployed app:
+Deploy the application to the configured Fabric environment:
 
-```sh
-npm run rayfin:up
+```bash
+npx rayfin up
 ```
 
-Open the direct hosting URL to use the app standalone, or the [Fabric portal](https://app.fabric.microsoft.com) to see it inside the Fabric shell.
+> Local environment files and deployment state are intentionally excluded from source control. Configure your own environment and Fabric connection details; do not commit `.env`, `.env.local`, connection strings, access tokens, or other secrets.
 
-<details>
-<summary><strong>💡 Tips</strong></summary>
+## Notes
 
-- Use **Shift + Tab** in Copilot to switch to **Plan mode**, where Copilot will present a plan and ask for confirmation before writing any code.
+- The source dataset is not included in this repository. Obtain it from its original source and configure the Snowflake loading paths for your environment.
+- The `.pbix` report is included as a project artifact. You may need to update its Snowflake connection, credentials, or semantic model settings when opening it in another environment.
+- The deployed Fabric App depends on the configured Fabric workspace, semantic model, permissions, and Rayfin connector. The deployment URL is provided for demonstration; access may require authentication.
+- The repository contains the application source and SQL scripts, not a copy of the Snowflake-hosted data.
 
-</details>
+## License
 
-<details>
-<summary><strong>📝 Example prompts</strong></summary>
-
-- `Create a sales performance dashboard using the "Contoso Sales" semantic model. Include revenue KPIs, a monthly trend line chart, top 10 stores by profit, and a regional breakdown bar chart.`
-- `Build an executive summary app for the "HR Analytics" model with headcount by department, attrition rate trends over the past 3 years, and a data grid of open positions sorted by days-to-fill.`
-- `I want a customer insights app using dataset ID 4053a155-34a9-4b74-9bc2-e162f1b27fc7. Show customer lifetime value distribution, churn risk segmentation, and a filterable table of top accounts.`
-- `Create a supply chain monitoring dashboard from the "Logistics Ops" model. I need inventory levels by warehouse, on-time delivery rate KPIs, and a heatmap of shipping delays by region and month.`
-- `Build a financial reporting app using the "GL Financials" semantic model with a P&L summary, expense breakdown by cost center, and quarter-over-quarter variance charts. Add a date range filter across all visuals.`
-- `Build an app where my team can log onboarding tasks and tick them off, where each person only sees their own.`
-- `Build me a mock-up dashboard of support ticket volume — I don't have a data source yet, use sample data.`
-- `Build a workflow that submits approved requests to our third-party fulfillment API without exposing its API key.`
-- `Build an app that asks our published Fabric data agent a question and shows the answer.`
-- `Build an expense tracker where each receipt can include an uploaded image.`
-
-</details>
-
-## Need help?
-
-If you have any questions or run into any problems, please [file a Rayfin issue](https://github.com/microsoft/project-rayfin/issues/new/choose).
+See [LICENSE](LICENSE) for the repository license.
